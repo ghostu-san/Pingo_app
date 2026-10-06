@@ -12,6 +12,8 @@ import { themeColors, radius, spacing } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useReducedMotion } from '@/motion/useReducedMotion';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 interface TabConfig {
   name: string;
   label: string;
@@ -159,6 +161,7 @@ const TabButton = ({
 };
 
 export const CustomTabBar: React.FC<any> = ({ state, navigation }) => {
+  const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const [tabLayouts, setTabLayouts] = useState<number[]>([]);
 
@@ -239,8 +242,10 @@ export const CustomTabBar: React.FC<any> = ({ state, navigation }) => {
     });
   };
 
+  const bottomInsetPadding = Math.max(insets.bottom, 10);
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingBottom: bottomInsetPadding }]}>
       <Animated.View style={[styles.bar, animatedDockContainerStyle]}>
         {/* Physical Yellow Travelling Active Bubble */}
         {tabLayouts.length === TABS.length && (

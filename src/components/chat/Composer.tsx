@@ -8,6 +8,7 @@ import Animated, {
   withRepeat,
   withSequence,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { themeColors, radius, spacing, motion } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -24,6 +25,7 @@ export const Composer: React.FC<ComposerProps> = ({
   onSendVoiceNote,
   onToggleStickers,
 }) => {
+  const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -92,8 +94,10 @@ export const Composer: React.FC<ComposerProps> = ({
     setIsRecording(false);
   };
 
+  const bottomInsetPadding = Math.max(insets.bottom, spacing.compact);
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingBottom: bottomInsetPadding }]}>
       {isRecording ? (
         <View style={styles.recordingPanel}>
           <Animated.View style={[styles.recordingDot, pulseDotStyle]} />

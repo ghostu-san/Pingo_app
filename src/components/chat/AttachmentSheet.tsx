@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { themeColors, radius, spacing, motion } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface AttachmentTile {
   id: string;
@@ -77,14 +78,17 @@ export const AttachmentSheet: React.FC<AttachmentSheetProps> = ({
   onClose,
   onSelectOption,
 }) => {
+  const insets = useSafeAreaInsets();
   if (!visible) return null;
+
+  const bottomInsetPadding = Math.max(insets.bottom + spacing.standard, spacing.hero);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <TouchableWithoutFeedback onPress={onClose}>
         <View style={styles.backdrop}>
           <TouchableWithoutFeedback>
-            <View style={styles.sheetContainer}>
+            <View style={[styles.sheetContainer, { paddingBottom: bottomInsetPadding }]}>
               <View style={styles.dragHandle} />
               <Text style={styles.sheetTitle}>Share Content</Text>
 
