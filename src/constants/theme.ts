@@ -1,26 +1,20 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
-
-import '@/global.css';
-
+import { themeColors, radius, spacing, motion } from '@/theme/tokens';
 import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#111111',
+    background: '#F5F5F7',
+    backgroundElement: '#E5E5EA',
+    backgroundSelected: '#D1D1D6',
+    textSecondary: '#636366',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: themeColors.textPrimary,
+    background: themeColors.bg,
+    backgroundElement: themeColors.surface,
+    backgroundSelected: themeColors.surfaceElevated,
+    textSecondary: themeColors.textSecondary,
   },
 } as const;
 
@@ -28,30 +22,27 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
+    sans: 'System',
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {
-    sans: 'normal',
+    sans: 'Roboto',
     serif: 'serif',
     rounded: 'normal',
     mono: 'monospace',
   },
   web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
+    sans: 'system-ui, -apple-system, sans-serif',
+    serif: 'serif',
+    rounded: 'system-ui, sans-serif',
+    mono: 'monospace',
   },
 });
 
 export const Spacing = {
+  ...spacing,
   half: 2,
   one: 4,
   two: 8,
@@ -61,5 +52,8 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
+export const Radius = radius;
+export const Motion = motion;
+
+export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 60;
 export const MaxContentWidth = 800;
