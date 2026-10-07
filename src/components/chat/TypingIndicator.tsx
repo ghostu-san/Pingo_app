@@ -1,116 +1,136 @@
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Text } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, StyleSheet } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withRepeat,
   withSequence,
   withTiming,
+  withDelay,
   withSpring,
   Easing,
 } from 'react-native-reanimated';
 import { themeColors, radius, spacing } from '@/theme/tokens';
 import { springConfigs } from '@/motion/springs';
 
-const SAMPLE_TEXT = 'typing a message...';
+interface FloatingDotProps {
+  delay: number;
+}
 
-export const TypingIndicator = ({ name }: { name?: string }) => {
-  const [displayedText, setDisplayedText] = useState('');
-  const caretOpacity = useSharedValue(1);
-  const caretTranslateX = useSharedValue(0);
+const FloatingDot: React.FC<FloatingDotProps> = ({ delay }) => {
+  const translateY = useSharedValue(0);
+  const scale = useSharedValue(0.85);
+  const opacity = useSharedValue(0.5);
 
-  // Smooth blinking caret animation (MS Word style soft fade)
   useEffect(() => {
-    caretOpacity.value = withRepeat(
+    translateY.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(-6, { duration: 340, easing: Easing.inOut(Easing.quad) }),
+          withTiming(0, { duration: 340, easing: Easing.inOut(Easing.quad) })
+        ),
+        -1,
+        true
+      )
+    );
+
+    scale.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(1.25, { duration: 340, easing: Easing.inOut(Easing.quad) }),
+          withTiming(0.85, { duration: 340, easing: Easing.inOut(Easing.quad) })
+        ),
+        -1,
+        true
+      )
+    );
+
+    opacity.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(1.0, { duration: 340, easing: Easing.inOut(Easing.quad) }),
+          withTiming(0.4, { duration: 340, easing: Easing.inOut(Easing.quad) })
+        ),
+        -1,
+        true
+      )
+    );
+  }, [delay, opacity, scale, translateY]);
+
+  const dotAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+  }));
+
+  return <Animated.View style={[styles.dot, dotAnimatedStyle]} />;
+};
+
+export const TypingIndicator: React.FC<{ name?: string }> = () => {
+  const containerTranslateY = useSharedValue(0);
+  const bubbleScale = useSharedValue(0.7);
+  const bubbleOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    // Whole bubble entrance
+    bubbleScale.value = withSpring(1, springConfigs.playful);
+    bubbleOpacity.value = withTiming(1, { duration: 180 });
+
+    // Gentle continuous floating hover animation for the whole bubble
+    containerTranslateY.value = withRepeat(
       withSequence(
-        withTiming(0.2, { duration: 450, easing: Easing.inOut(Easing.quad) }),
-        withTiming(1, { duration: 450, easing: Easing.inOut(Easing.quad) })
+        withTiming(-4, { duration: 1300, easing: Easing.inOut(Easing.quad) }),
+        withTiming(0, { duration: 1300, easing: Easing.inOut(Easing.quad) })
       ),
       -1,
       true
     );
-  }, []);
+  }, [bubbleOpacity, bubbleScale, containerTranslateY]);
 
-  // MS Word style smooth character typing & continuous sliding caret
-  useEffect(() => {
-    let charIndex = 0;
-    const interval = setInterval(() => {
-      charIndex = (charIndex + 1) % (SAMPLE_TEXT.length + 1);
-      setDisplayedText(SAMPLE_TEXT.slice(0, charIndex));
-
-      // Smooth caret slide (120ms quad out interpolation like MS Word)
-      caretTranslateX.value = withSpring(
-        charIndex * 7.5,
-        springConfigs.snappy
-      );
-    }, 140);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  const animatedCaretStyle = useAnimatedStyle(() => ({
-    opacity: caretOpacity.value,
-    transform: [{ translateX: caretTranslateX.value }],
+  const bubbleAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: bubbleOpacity.value,
+    transform: [
+      { translateY: containerTranslateY.value },
+      { scale: bubbleScale.value },
+    ],
   }));
 
   return (
-    <View style={styles.container}>
-      <View style={styles.bubble}>
-        <View style={styles.textTrack}>
-          <Text style={styles.typedText}>{displayedText}</Text>
-          {/* MS Word Smooth Caret Bar */}
-          <Animated.View style={[styles.wordCaretBar, animatedCaretStyle]} />
-        </View>
-      </View>
-      <Text style={styles.nameLabel}>{name ? `${name} is typing` : 'typing'}</Text>
+    <View style={styles.wrapper}>
+      <Animated.View style={[styles.bubble, bubbleAnimatedStyle]}>
+        <FloatingDot delay={0} />
+        <FloatingDot delay={140} />
+        <FloatingDot delay={280} />
+      </Animated.View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  wrapper: {
+    alignSelf: 'flex-start',
     paddingHorizontal: spacing.standard,
-    marginVertical: spacing.tight,
-    gap: spacing.compact,
+    marginVertical: spacing.compact,
   },
   bubble: {
-    backgroundColor: themeColors.surfaceElevated,
-    paddingHorizontal: spacing.compact,
-    paddingVertical: 8,
-    borderRadius: radius.bubble,
-    borderBottomLeftRadius: 6,
-    borderWidth: 1,
-    borderColor: themeColors.surfaceSoft,
-    justifyContent: 'center',
-    minWidth: 130,
-    height: 36,
-  },
-  textTrack: {
     flexDirection: 'row',
     alignItems: 'center',
-    position: 'relative',
+    justifyContent: 'center',
+    backgroundColor: themeColors.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: radius.bubble,
+    borderBottomLeftRadius: 4,
+    borderWidth: 1,
+    borderColor: themeColors.surfaceSoft,
+    gap: 7,
   },
-  typedText: {
-    color: themeColors.textPrimary,
-    fontSize: 13,
-    fontWeight: '500',
-    fontFamily: 'monospace',
-    letterSpacing: 0.5,
-  },
-  wordCaretBar: {
-    position: 'absolute',
-    left: 0,
-    width: 2.5,
-    height: 16,
-    borderRadius: 1.5,
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: themeColors.accent.sunYellow,
-  },
-  nameLabel: {
-    color: themeColors.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
-    fontStyle: 'italic',
   },
 });

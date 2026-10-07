@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useChatStore } from '@/store/chat-store';
-import { MOCK_USERS } from '@/mock/data';
+import { useCreateChat } from '@/hooks/useCreateChat';
+import { useUserSearch } from '@/hooks/useUserSearch';
 import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/IconButton';
 import { themeColors, radius, spacing } from '@/theme/tokens';
@@ -11,11 +11,13 @@ import { Ionicons } from '@expo/vector-icons';
 
 export default function NewChatScreen() {
   const router = useRouter();
-  const { createNewChat } = useChatStore();
+  const { createDirectChat, createGroupChat, creating, error } = useCreateChat();
+  
+  const [searchQuery, setSearchQuery] = useState('');
+  const { results: usersList, loading: searching } = useUserSearch(searchQuery);
+
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [groupName, setGroupName] = useState('');
-
-  const usersList = Object.values(MOCK_USERS);
 
   const toggleSelectUser = (id: string) => {
     setSelectedUserIds((prev) =>
@@ -23,13 +25,14 @@ export default function NewChatScreen() {
     );
   };
 
-  const handleCreate = () => {
-    if (selectedUserIds.length === 0) return;
-    const chatId = createNewChat(
-      selectedUserIds,
-      selectedUserIds.length > 1 ? groupName || 'New Group' : undefined
-    );
-    router.replace(`/chat/${chatId}` as const);
+  const handleCreate = async () => {
+    if (selectedUserIds.length === 0 || creating) return;
+    
+    if (selectedUserIds.length > 1) {
+      await createGroupChat(groupName, selectedUserIds);
+    } else {
+      await createDirectChat(selectedUserIds[0]);
+    }
   };
 
   const isGroup = selectedUserIds.length > 1;
@@ -46,22 +49,33 @@ export default function NewChatScreen() {
         <Text style={styles.headerTitle}>New Conversation</Text>
         <Pressable
           onPress={handleCreate}
-          disabled={selectedUserIds.length === 0}
+          disabled={selectedUserIds.length === 0 || creating}
           style={[
             styles.createBtn,
             selectedUserIds.length > 0 && { backgroundColor: themeColors.accent.sunYellow },
+            creating && { opacity: 0.7 }
           ]}
         >
-          <Text
-            style={[
-              styles.createBtnText,
-              { color: selectedUserIds.length > 0 ? '#111111' : themeColors.textMuted },
-            ]}
-          >
-            Create
-          </Text>
+          {creating ? (
+            <ActivityIndicator color="#111" size="small" />
+          ) : (
+            <Text
+              style={[
+                styles.createBtnText,
+                { color: selectedUserIds.length > 0 ? '#111111' : themeColors.textMuted },
+              ]}
+            >
+              Create
+            </Text>
+          )}
         </Pressable>
       </View>
+
+      {error && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      )}
 
       {isGroup && (
         <View style={styles.groupInputSection}>
@@ -76,8 +90,22 @@ export default function NewChatScreen() {
         </View>
       )}
 
+      <View style={styles.searchSection}>
+        <Ionicons name="search" size={20} color={themeColors.textMuted} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search by username or name"
+          placeholderTextColor={themeColors.textMuted}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
+        {searching && <ActivityIndicator color={themeColors.accent.sunYellow} size="small" />}
+      </View>
+
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.sectionTitle}>SELECT CONTACTS</Text>
+        <Text style={styles.sectionTitle}>
+          {searchQuery ? 'SEARCH RESULTS' : 'SEARCH TO ADD CONTACTS'}
+        </Text>
         {usersList.map((user) => {
           const isSelected = selectedUserIds.includes(user.id);
           return (
@@ -137,10 +165,25 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: radius.full,
     backgroundColor: themeColors.surfaceElevated,
+    minWidth: 70,
+    alignItems: 'center',
   },
   createBtnText: {
     fontSize: 14,
     fontWeight: '700',
+  },
+  errorBanner: {
+    backgroundColor: 'rgba(255, 68, 68, 0.1)',
+    padding: spacing.compact,
+    marginHorizontal: spacing.standard,
+    marginTop: spacing.compact,
+    borderRadius: radius.card,
+  },
+  errorText: {
+    color: themeColors.semantic.error,
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   groupInputSection: {
     flexDirection: 'row',
@@ -156,6 +199,24 @@ const styles = StyleSheet.create({
     borderColor: themeColors.surfaceSoft,
   },
   groupNameInput: {
+    flex: 1,
+    color: themeColors.textPrimary,
+    fontSize: 15,
+  },
+  searchSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: themeColors.surface,
+    marginHorizontal: spacing.standard,
+    marginTop: spacing.compact,
+    paddingHorizontal: spacing.compact,
+    borderRadius: radius.input,
+    height: 46,
+    gap: spacing.compact,
+    borderWidth: 1,
+    borderColor: themeColors.surfaceSoft,
+  },
+  searchInput: {
     flex: 1,
     color: themeColors.textPrimary,
     fontSize: 15,

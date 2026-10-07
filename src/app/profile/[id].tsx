@@ -9,17 +9,23 @@ import { IconButton } from '@/components/ui/IconButton';
 import { themeColors, radius, spacing } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 
+import { useCreateChat } from '@/hooks/useCreateChat';
+
 export default function ProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { createNewChat, currentUser } = useChatStore();
+  const { currentUser } = useChatStore();
+  const { createDirectChat } = useCreateChat();
 
   const user = (id && MOCK_USERS[id]) || currentUser;
 
-  const handleStartChat = () => {
-    const chatId = createNewChat([user.id]);
-    router.replace(`/chat/${chatId}` as const);
+  const handleStartChat = async () => {
+    if (user?.id) {
+      await createDirectChat(user.id);
+    }
   };
+
+  if (!user) return null;
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>

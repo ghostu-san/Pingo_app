@@ -17,6 +17,7 @@ interface ComposerProps {
   onOpenAttachmentSheet: () => void;
   onSendVoiceNote: () => void;
   onToggleStickers: () => void;
+  onChangeText?: () => void;
 }
 
 export const Composer: React.FC<ComposerProps> = ({
@@ -24,6 +25,7 @@ export const Composer: React.FC<ComposerProps> = ({
   onOpenAttachmentSheet,
   onSendVoiceNote,
   onToggleStickers,
+  onChangeText,
 }) => {
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
@@ -129,7 +131,10 @@ export const Composer: React.FC<ComposerProps> = ({
             placeholder="Type a message..."
             placeholderTextColor={themeColors.textMuted}
             value={text}
-            onChangeText={setText}
+            onChangeText={(val) => {
+              setText(val);
+              onChangeText?.();
+            }}
             multiline
           />
 

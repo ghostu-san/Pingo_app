@@ -21,6 +21,54 @@ interface PingoSplashScreenProps {
 
 const LETTERS = ['p', 'i', 'n', 'g', 'o'];
 
+interface AnimatedLetterProps {
+  letter: string;
+  delay: number;
+}
+
+const AnimatedLetter: React.FC<AnimatedLetterProps> = ({ letter, delay }) => {
+  const scale = useSharedValue(0);
+  const translateY = useSharedValue(20);
+  const rotate = useSharedValue(-20);
+
+  useEffect(() => {
+    scale.value = withDelay(
+      delay,
+      withSequence(
+        withSpring(1.4, { damping: 8, stiffness: 260 }),
+        withSpring(1.0, springConfigs.playful)
+      )
+    );
+    translateY.value = withDelay(
+      delay,
+      withSpring(0, springConfigs.playful)
+    );
+    rotate.value = withDelay(
+      delay,
+      withSequence(
+        withTiming(12, { duration: 100 }),
+        withTiming(-6, { duration: 80 }),
+        withTiming(0, { duration: 80 })
+      )
+    );
+  }, [delay]);
+
+  const letterStyle = useAnimatedStyle(() => ({
+    opacity: scale.value > 0 ? 1 : 0,
+    transform: [
+      { scale: scale.value },
+      { translateY: translateY.value },
+      { rotate: `${rotate.value}deg` },
+    ],
+  }));
+
+  return (
+    <Animated.Text style={[styles.letterText, letterStyle]}>
+      {letter}
+    </Animated.Text>
+  );
+};
+
 export const PingoSplashScreen: React.FC<PingoSplashScreenProps> = ({ onFinish }) => {
   // Shared values for Logo animations
   const logoScale = useSharedValue(0);
@@ -32,13 +80,6 @@ export const PingoSplashScreen: React.FC<PingoSplashScreenProps> = ({ onFinish }
   const ring1Opacity = useSharedValue(0);
   const ring2Scale = useSharedValue(0.5);
   const ring2Opacity = useSharedValue(0);
-
-  // Letter animations
-  const letterSharedValues = LETTERS.map(() => ({
-    scale: useSharedValue(0),
-    translateY: useSharedValue(20),
-    rotate: useSharedValue(-20),
-  }));
 
   // Tagline & Container Exit
   const taglineOpacity = useSharedValue(0);
@@ -93,30 +134,6 @@ export const PingoSplashScreen: React.FC<PingoSplashScreenProps> = ({ onFinish }
       )
     );
 
-    // 3. Staggered Cartoon Letter Drop-ins
-    LETTERS.forEach((_, index) => {
-      const delay = 400 + index * 80;
-      letterSharedValues[index].scale.value = withDelay(
-        delay,
-        withSequence(
-          withSpring(1.4, { damping: 8, stiffness: 260 }),
-          withSpring(1.0, springConfigs.playful)
-        )
-      );
-      letterSharedValues[index].translateY.value = withDelay(
-        delay,
-        withSpring(0, springConfigs.playful)
-      );
-      letterSharedValues[index].rotate.value = withDelay(
-        delay,
-        withSequence(
-          withTiming(12, { duration: 100 }),
-          withTiming(-6, { duration: 80 }),
-          withTiming(0, { duration: 80 })
-        )
-      );
-    });
-
     // 4. Tagline Fade & Slide Up
     taglineOpacity.value = withDelay(950, withTiming(1, { duration: 300 }));
     taglineTranslateY.value = withDelay(950, withSpring(0, springConfigs.soft));
@@ -135,7 +152,7 @@ export const PingoSplashScreen: React.FC<PingoSplashScreenProps> = ({ onFinish }
       exitDelay,
       withTiming(1.08, { duration: 350, easing: Easing.out(Easing.cubic) })
     );
-  }, []);
+  }, [onFinish]);
 
   const logoStyle = useAnimatedStyle(() => ({
     transform: [
@@ -183,22 +200,13 @@ export const PingoSplashScreen: React.FC<PingoSplashScreenProps> = ({ onFinish }
 
         {/* Staggered P I N G O Typography */}
         <View style={styles.lettersRow}>
-          {LETTERS.map((letter, index) => {
-            const letterStyle = useAnimatedStyle(() => ({
-              opacity: letterSharedValues[index].scale.value > 0 ? 1 : 0,
-              transform: [
-                { scale: letterSharedValues[index].scale.value },
-                { translateY: letterSharedValues[index].translateY.value },
-                { rotate: `${letterSharedValues[index].rotate.value}deg` },
-              ],
-            }));
-
-            return (
-              <Animated.Text key={index} style={[styles.letterText, letterStyle]}>
-                {letter}
-              </Animated.Text>
-            );
-          })}
+          {LETTERS.map((letter, index) => (
+            <AnimatedLetter
+              key={index}
+              letter={letter}
+              delay={400 + index * 80}
+            />
+          ))}
         </View>
 
         {/* Tagline Pill */}

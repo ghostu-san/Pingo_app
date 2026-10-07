@@ -6,6 +6,7 @@ import Animated, {
   withDelay,
   withTiming,
   withSpring,
+  withSequence,
   Easing,
 } from 'react-native-reanimated';
 import { Chat } from '@/types';
@@ -15,32 +16,114 @@ import { themeColors, radius, spacing, motion } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
+import { springConfigs } from '@/motion/springs';
+
 interface ChatItemProps {
   chat: Chat;
   index: number;
   onPress: () => void;
+  animationKey?: number;
 }
 
-export const ChatItem: React.FC<ChatItemProps> = ({ chat, index, onPress }) => {
+export const ChatItem: React.FC<ChatItemProps> = ({ chat, index, onPress, animationKey = 0 }) => {
   const opacity = useSharedValue(0);
-  const translateY = useSharedValue(12);
+  const translateY = useSharedValue(-280);
+  const rotate = useSharedValue(index % 2 === 0 ? -6 : 6);
+  const scaleX = useSharedValue(0.92);
+  const scaleY = useSharedValue(1.14);
   const scale = useSharedValue(1);
+  const impactGlow = useSharedValue(0);
+  const badgePop = useSharedValue(0);
 
   useEffect(() => {
-    const delay = Math.min(index, 10) * 35;
+    // Reset values for initial drop or animation re-trigger
+    opacity.value = 0;
+    translateY.value = -180 - Math.min(index, 5) * 30;
+    rotate.value = index % 2 === 0 ? -7 : 7;
+    scaleX.value = 0.92;
+    scaleY.value = 1.14;
+    impactGlow.value = 0;
+    badgePop.value = 0;
+
+    const staggerDelay = Math.min(index, 10) * 45;
+
+    // Fade in as card drops into frame
     opacity.value = withDelay(
-      delay,
-      withTiming(1, { duration: motion.normal, easing: Easing.out(Easing.cubic) })
+      staggerDelay,
+      withTiming(1, { duration: 150, easing: Easing.out(Easing.quad) })
     );
+
+    // Dynamic falling spring — snappy but with overshoot
     translateY.value = withDelay(
-      delay,
-      withSpring(0, motion.spring.snappy)
+      staggerDelay,
+      withSpring(0, {
+        damping: 13,
+        stiffness: 260,
+        mass: 0.75,
+      })
     );
-  }, [index]);
+
+    // Straighten rotation on arrival
+    rotate.value = withDelay(
+      staggerDelay,
+      withSpring(0, {
+        damping: 13,
+        stiffness: 230,
+      })
+    );
+
+    // Squash on impact & bounce back
+    scaleX.value = withDelay(
+      staggerDelay + 110,
+      withSequence(
+        withTiming(1.05, { duration: 65 }),
+        withSpring(1.0, springConfigs.snappy)
+      )
+    );
+
+    scaleY.value = withDelay(
+      staggerDelay + 110,
+      withSequence(
+        withTiming(0.91, { duration: 65 }),
+        withSpring(1.0, springConfigs.snappy)
+      )
+    );
+
+    // Impact flash ring highlight
+    impactGlow.value = withDelay(
+      staggerDelay + 100,
+      withSequence(
+        withTiming(1, { duration: 120 }),
+        withTiming(0, { duration: 450 })
+      )
+    );
+
+    // Pop badge on landing
+    badgePop.value = withDelay(
+      staggerDelay + 170,
+      withSpring(1, springConfigs.playful)
+    );
+  }, [index, animationKey]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
-    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+    transform: [
+      { translateY: translateY.value },
+      { rotate: `${rotate.value}deg` },
+      { scaleX: scaleX.value },
+      { scaleY: scaleY.value },
+      { scale: scale.value },
+    ],
+  }));
+
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: impactGlow.value,
+    borderColor: themeColors.accent.sunYellow,
+  }));
+
+  const badgeStyle = useAnimatedStyle(() => ({
+    opacity: badgePop.value,
+    transform: [{ scale: badgePop.value }],
   }));
 
   const participant = chat.participants[0] || {};
@@ -60,6 +143,7 @@ export const ChatItem: React.FC<ChatItemProps> = ({ chat, index, onPress }) => {
       onPressOut={() => (scale.value = withSpring(1, motion.spring.playful))}
     >
       <Animated.View style={[styles.container, animatedStyle]}>
+        <Animated.View style={[styles.glowOverlay, glowStyle]} pointerEvents="none" />
         <Avatar
           uri={avatarUri}
           name={displayName}
@@ -104,9 +188,9 @@ export const ChatItem: React.FC<ChatItemProps> = ({ chat, index, onPress }) => {
         <View style={styles.rightContent}>
           <Text style={styles.timestamp}>{chat.updatedAt}</Text>
           {chat.unreadCount > 0 && (
-            <View style={styles.badgeWrapper}>
+            <Animated.View style={[styles.badgeWrapper, badgeStyle]}>
               <Badge count={chat.unreadCount} color={themeColors.accent.sunYellow} />
-            </View>
+            </Animated.View>
           )}
         </View>
       </Animated.View>
@@ -126,6 +210,18 @@ const styles = StyleSheet.create({
     marginBottom: spacing.tight,
     borderWidth: 1,
     borderColor: themeColors.surfaceSoft,
+    overflow: 'hidden',
+  },
+  glowOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: radius.card,
+    borderWidth: 2,
+    borderColor: themeColors.accent.sunYellow,
+    backgroundColor: 'rgba(255, 216, 77, 0.06)',
   },
   middleContent: {
     flex: 1,

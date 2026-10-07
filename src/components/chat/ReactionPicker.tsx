@@ -8,12 +8,16 @@ interface ReactionPickerProps {
   visible: boolean;
   onClose: () => void;
   onSelectEmoji: (emoji: string) => void;
+  onPin?: () => void;
+  isPinned?: boolean;
 }
 
 export const ReactionPicker: React.FC<ReactionPickerProps> = ({
   visible,
   onClose,
   onSelectEmoji,
+  onPin,
+  isPinned,
 }) => {
   if (!visible) return null;
 

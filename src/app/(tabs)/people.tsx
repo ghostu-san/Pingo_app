@@ -9,9 +9,11 @@ import { themeColors, radius, spacing } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
+import { useCreateChat } from '@/hooks/useCreateChat';
+
 export default function PeopleScreen() {
   const router = useRouter();
-  const { createNewChat } = useChatStore();
+  const { createDirectChat } = useCreateChat();
   const [search, setSearch] = useState('');
 
   const usersList = Object.values(MOCK_USERS);
@@ -23,9 +25,8 @@ export default function PeopleScreen() {
       u.username.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleStartChat = (userId: string) => {
-    const chatId = createNewChat([userId]);
-    router.push(`/chat/${chatId}` as const);
+  const handleStartChat = async (userId: string) => {
+    await createDirectChat(userId);
   };
 
   return (

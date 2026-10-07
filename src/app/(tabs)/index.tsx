@@ -17,19 +17,58 @@ import { themeColors, radius, spacing } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  withDelay,
+} from 'react-native-reanimated';
+import { springConfigs } from '@/motion/springs';
+
 export default function ChatsScreen() {
   const router = useRouter();
-  const { chats, currentUser, markChatAsRead } = useChatStore();
+  const {
+    chats,
+    currentUser,
+    markChatAsRead,
+    chatsAnimationKey,
+    triggerChatsFallAnimation,
+    isSplashFinished,
+  } = useChatStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
+  // Always start loading — chats stay hidden until splash explicitly finishes
   const [isLoading, setIsLoading] = useState(true);
 
+  // Animated header values
+  const headerTranslateY = useSharedValue(-60);
+  const headerOpacity = useSharedValue(0);
+
   React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 450);
+    if (isSplashFinished) {
+      // Show skeleton for 1s after splash, then let chats fall in
+      const timer = setTimeout(() => setIsLoading(false), 1000);
+      return () => clearTimeout(timer);
+    }
+    // Safety fallback: if splash never fires, unblock after 5s
+    const timer = setTimeout(() => setIsLoading(false), 5000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [isSplashFinished]);
+
+  React.useEffect(() => {
+    if (!isLoading) {
+      headerTranslateY.value = -60;
+      headerOpacity.value = 0;
+      headerTranslateY.value = withSpring(0, springConfigs.cartoon);
+      headerOpacity.value = withTiming(1, { duration: 200 });
+    }
+  }, [isLoading, chatsAnimationKey]);
+
+  const animatedHeaderStyle = useAnimatedStyle(() => ({
+    opacity: headerOpacity.value,
+    transform: [{ translateY: headerTranslateY.value }],
+  }));
 
   if (isLoading) {
     return <ChatsSkeletonScreen />;
@@ -50,14 +89,14 @@ export default function ChatsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
+      <Animated.View style={[styles.header, animatedHeaderStyle]}>
         <View style={styles.headerLeft}>
           <Pressable onPress={() => router.push('/settings')}>
             <Avatar
-              uri={currentUser.avatar}
-              name={currentUser.name}
+              uri={currentUser?.avatar}
+              name={currentUser?.name || 'User'}
               size={40}
-              accentColor={currentUser.accentColor}
+              accentColor={currentUser?.accentColor}
             />
           </Pressable>
           <Text style={styles.headerTitle}>Chats</Text>
@@ -80,7 +119,7 @@ export default function ChatsScreen() {
             onPress={() => router.push('/new-chat')}
           />
         </View>
-      </View>
+      </Animated.View>
 
       {showSearch && (
         <View style={styles.searchBarContainer}>
@@ -110,9 +149,10 @@ export default function ChatsScreen() {
             <Text style={styles.sectionTitle}>PINNED CHATS</Text>
             {pinnedChats.map((chat, index) => (
               <ChatItem
-                key={chat.id}
+                key={`${chat.id}_${chatsAnimationKey}`}
                 chat={chat}
                 index={index}
+                animationKey={chatsAnimationKey}
                 onPress={() => handleOpenChat(chat.id)}
               />
             ))}
@@ -125,9 +165,10 @@ export default function ChatsScreen() {
           </Text>
           {recentChats.map((chat, index) => (
             <ChatItem
-              key={chat.id}
+              key={`${chat.id}_${chatsAnimationKey}`}
               chat={chat}
               index={index + pinnedChats.length}
+              animationKey={chatsAnimationKey}
               onPress={() => handleOpenChat(chat.id)}
             />
           ))}
