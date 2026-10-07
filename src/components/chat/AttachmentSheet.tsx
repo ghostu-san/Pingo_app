@@ -23,11 +23,6 @@ const ATTACHMENT_TILES: AttachmentTile[] = [
   { id: 'camera', label: 'Camera', icon: 'camera-outline', color: themeColors.accent.coral },
   { id: 'file', label: 'Document', icon: 'document-text-outline', color: themeColors.accent.lavender },
   { id: 'audio', label: 'Audio', icon: 'musical-notes-outline', color: themeColors.accent.cyan },
-  { id: 'location', label: 'Location', icon: 'location-outline', color: themeColors.accent.mint },
-  { id: 'contact', label: 'Contact', icon: 'person-outline', color: themeColors.accent.peach },
-  { id: 'poll', label: 'Poll', icon: 'bar-chart-outline', color: themeColors.accent.pink },
-  { id: 'reminder', label: 'Reminder', icon: 'alarm-outline', color: themeColors.accent.sunYellow },
-  { id: 'sticker', label: 'Stickers', icon: 'happy-outline', color: themeColors.accent.lavender },
 ];
 
 interface AttachmentSheetProps {

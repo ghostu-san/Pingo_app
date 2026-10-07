@@ -15,7 +15,7 @@ export interface User {
 
 export type MessageType = 'text' | 'image' | 'voice' | 'file' | 'location' | 'sticker';
 
-export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
+export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'error';
 
 export interface Reaction {
   emoji: string;
@@ -24,10 +24,12 @@ export interface Reaction {
 }
 
 export interface Attachment {
-  type: MessageType;
-  url: string;
+  type?: MessageType;
+  url?: string;
+  path?: string;    // raw storage path for signed URL re-generation
   name?: string;
   size?: string;
+  mimeType?: string;
   duration?: number; // for voice/video in seconds
   waveform?: number[];
   width?: number;

@@ -18,6 +18,7 @@ interface ChatContextType {
   markChatAsRead: (chatId: string) => void;
   createNewChat: (userIds: string[]) => string;
   markStorySeen: (storyId: string) => void;
+  refetchChats: () => Promise<void>;
 }
 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
@@ -25,7 +26,7 @@ const ChatContext = createContext<ChatContextType | undefined>(undefined);
 export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Real hooks
   const { profile: currentUser } = useProfile();
-  const { chats } = useChats();
+  const { chats, refetch: refetchChats } = useChats();
   
   usePresence(); // heartbeat
 
@@ -75,6 +76,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         markChatAsRead,
         createNewChat,
         markStorySeen,
+        refetchChats,
       }}
     >
       {children}

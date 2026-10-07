@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useChatStore } from '@/store/chat-store';
 import { Avatar } from '@/components/ui/Avatar';
@@ -30,6 +30,7 @@ export default function CallsScreen() {
           size={22}
           backgroundColor={themeColors.accent.lavender}
           color="#111111"
+          onPress={() => Alert.alert("Notice", "the call function is under development this is a demo\nregards ghostu {developer}")}
         />
       </View>
 
@@ -101,6 +102,7 @@ export default function CallsScreen() {
               size={18}
               backgroundColor={themeColors.surfaceSoft}
               color={themeColors.accent.sunYellow}
+              onPress={() => Alert.alert("Notice", "the call function is under development this is a demo\nregards ghostu {developer}")}
             />
           </View>
         ))}
@@ -108,9 +110,9 @@ export default function CallsScreen() {
         {filteredCalls.length === 0 && (
           <View style={styles.emptyState}>
             <Text style={styles.emptyEmoji}>📞</Text>
-            <Text style={styles.emptyTitle}>No call logs</Text>
+            <Text style={styles.emptyTitle}>Under Development</Text>
             <Text style={styles.emptySubtitle}>
-              Your call history for this filter is clear.
+              the call function is under development and will be available soon
             </Text>
           </View>
         )}

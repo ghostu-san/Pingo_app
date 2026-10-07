@@ -24,7 +24,6 @@ interface TabConfig {
 const TABS: TabConfig[] = [
   { name: 'index', label: 'Chats', iconActive: 'chatbubbles', iconInactive: 'chatbubbles-outline' },
   { name: 'calls', label: 'Calls', iconActive: 'call', iconInactive: 'call-outline' },
-  { name: 'people', label: 'People', iconActive: 'people', iconInactive: 'people-outline' },
   { name: 'settings', label: 'Settings', iconActive: 'settings', iconInactive: 'settings-outline' },
 ];
 

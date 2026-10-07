@@ -15,6 +15,9 @@ import { Badge } from '@/components/ui/Badge';
 import { themeColors, radius, spacing, motion } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useAuth } from '@/store/auth-store';
+import { getChatDisplayName, getChatAvatar, getOtherParticipant } from '@/lib/chatUtils';
+
 
 import { springConfigs } from '@/motion/springs';
 
@@ -126,10 +129,16 @@ export const ChatItem: React.FC<ChatItemProps> = ({ chat, index, onPress, animat
     transform: [{ scale: badgePop.value }],
   }));
 
-  const participant = chat.participants[0] || {};
-  const displayName = chat.name || participant.name || 'Chat';
-  const avatarUri = chat.avatar || participant.avatar;
-  const isOnline = chat.type === 'direct' ? participant.isOnline : false;
+  const { session } = useAuth();
+  const currentUserId = session?.user?.id;
+
+  const otherParticipant = getOtherParticipant(chat, currentUserId);
+  const displayName = getChatDisplayName(chat, currentUserId);
+  const avatarUri = getChatAvatar(chat, currentUserId);
+  const isOnline = chat.type === 'direct' ? (otherParticipant?.isOnline ?? false) : false;
+  const accentColor = chat.type === 'direct'
+    ? (otherParticipant?.accentColor || themeColors.accent.sunYellow)
+    : themeColors.accent.sunYellow;
 
   const lastMsgText = chat.lastMessage?.text ||
     (chat.lastMessage?.type === 'voice' ? '🎙️ Voice note' :
@@ -149,7 +158,7 @@ export const ChatItem: React.FC<ChatItemProps> = ({ chat, index, onPress, animat
           name={displayName}
           size={52}
           isOnline={isOnline}
-          accentColor={participant.accentColor || themeColors.accent.sunYellow}
+          accentColor={accentColor}
         />
 
         <View style={styles.middleContent}>

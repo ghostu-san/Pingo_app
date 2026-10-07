@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,16 +6,18 @@ import {
   ScrollView,
   TextInput,
   Pressable,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useChatStore } from '@/store/chat-store';
 import { ChatItem } from '@/components/chat/ChatItem';
 import { IconButton } from '@/components/ui/IconButton';
 import { Avatar } from '@/components/ui/Avatar';
-import { ChatsSkeletonScreen } from '@/components/ui/SkeletonScreens';
+import { GoogleLoadingScreen } from '@/components/ui/GoogleMorphingLoader';
 import { themeColors, radius, spacing } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { getChatDisplayName } from '@/lib/chatUtils';
 
 import Animated, {
   useSharedValue,
@@ -35,11 +37,27 @@ export default function ChatsScreen() {
     chatsAnimationKey,
     triggerChatsFallAnimation,
     isSplashFinished,
+    refetchChats,
   } = useChatStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   // Always start loading — chats stay hidden until splash explicitly finishes
   const [isLoading, setIsLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      if (refetchChats) {
+        await refetchChats();
+      }
+    } catch {
+      // ignore
+    } finally {
+      triggerChatsFallAnimation();
+      setTimeout(() => setRefreshing(false), 500);
+    }
+  }, [refetchChats, triggerChatsFallAnimation]);
 
   // Animated header values
   const headerTranslateY = useSharedValue(-60);
@@ -71,11 +89,11 @@ export default function ChatsScreen() {
   }));
 
   if (isLoading) {
-    return <ChatsSkeletonScreen />;
+    return <GoogleLoadingScreen label="Loading your chats..." />;
   }
 
   const filteredChats = chats.filter((c) => {
-    const name = c.name || c.participants[0]?.name || '';
+    const name = getChatDisplayName(c, currentUser?.id);
     return name.toLowerCase().includes(searchQuery.toLowerCase());
   });
 
@@ -143,6 +161,15 @@ export default function ChatsScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={themeColors.accent.sunYellow}
+            colors={[themeColors.accent.sunYellow]}
+            progressBackgroundColor={themeColors.surface}
+          />
+        }
       >
         {pinnedChats.length > 0 && (
           <View style={styles.section}>

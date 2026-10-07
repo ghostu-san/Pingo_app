@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/store/auth-store';
 import { User, UserStatus } from '@/types';
 import { Alert } from 'react-native';
-import { uploadAvatar } from '@/lib/uploadChatMedia'; // Assuming uploadAvatar uses similar logic or we will create it
+import { uploadAvatar } from '@/lib/uploadChatMedia';
 
 interface ProfileRow {
   id: string;
@@ -59,31 +59,44 @@ export function useProfile(userId?: string) {
     }
   }, [targetId]);
 
+  // Fetch on mount / targetId change
   useEffect(() => {
     fetchProfile();
+  }, [fetchProfile]);
 
-    if (targetId) {
-      const channel = supabase
-        .channel(`public:profiles:${targetId}`)
-        .on(
-          'postgres_changes',
-          { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${targetId}` },
-          (payload) => {
-            setProfile(mapProfile(payload.new as ProfileRow));
-          }
-        )
-        .subscribe();
-      return () => {
-        supabase.removeChannel(channel);
-      };
-    }
-  }, [fetchProfile, targetId]);
+  // Realtime subscription — intentionally separated from fetchProfile effect
+  // so it only re-runs when targetId changes, not when fetchProfile reference
+  // changes.
+  //
+  // IMPORTANT: Each hook instance appends a random suffix to the channel name.
+  // Supabase throws "cannot add postgres_changes callbacks after subscribe()"
+  // when two callers create a channel with the same name and both try to
+  // attach listeners.  The random suffix makes every instance independent.
+  useEffect(() => {
+    if (!targetId) return;
+
+    const channelId = `profiles:${targetId}:${Math.random().toString(36).slice(2, 8)}`;
+    const channel = supabase
+      .channel(channelId)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${targetId}` },
+        (payload) => {
+          setProfile(mapProfile(payload.new as ProfileRow));
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [targetId]);
 
   const updateProfile = async (fields: Partial<User>) => {
     if (!currentUserId || targetId !== currentUserId) return;
-    
-    // Client-side validation
-    if (fields.username !== undefined) {
+
+    // Validate — use != null so both null and undefined are treated as "not set"
+    if (fields.username != null) {
       const uname = fields.username.toLowerCase();
       if (!/^[a-z0-9_]{3,30}$/.test(uname)) {
         Alert.alert('Invalid username', 'Username must be 3-30 lowercase letters, numbers, or underscores.');
@@ -91,33 +104,33 @@ export function useProfile(userId?: string) {
       }
       fields.username = uname;
     }
-    if (fields.name !== undefined) {
+    if (fields.name != null) {
       if (fields.name.length < 1 || fields.name.length > 50) {
         Alert.alert('Invalid name', 'Display name must be 1-50 characters.');
         return;
       }
     }
-    if (fields.bio !== undefined && fields.bio.length > 200) {
+    if (fields.bio != null && fields.bio.length > 200) {
       Alert.alert('Invalid bio', 'Bio must be under 200 characters.');
       return;
     }
 
     const updates: Record<string, unknown> = {};
-    if (fields.name !== undefined) updates.display_name = fields.name;
-    if (fields.username !== undefined) updates.username = fields.username;
-    if (fields.bio !== undefined) updates.bio = fields.bio;
-    if (fields.accentColor !== undefined) updates.accent_color = fields.accentColor;
-    if (fields.status !== undefined) updates.status = fields.status;
+    if (fields.name != null) updates.display_name = fields.name;
+    if (fields.username != null) updates.username = fields.username;
+    if (fields.bio != null) updates.bio = fields.bio;
+    if (fields.accentColor != null) updates.accent_color = fields.accentColor;
+    if (fields.status != null) updates.status = fields.status;
 
     if (fields.avatar && fields.avatar.startsWith('file://')) {
       try {
         const publicUrl = await uploadAvatar(currentUserId, fields.avatar);
         updates.avatar_url = publicUrl;
-      } catch (err) {
+      } catch {
         Alert.alert('Upload failed', 'Could not upload avatar image.');
         return;
       }
-    } else if (fields.avatar !== undefined) {
+    } else if (fields.avatar != null) {
       updates.avatar_url = fields.avatar;
     }
 
@@ -128,17 +141,15 @@ export function useProfile(userId?: string) {
         .from('profiles')
         .update(updates)
         .eq('id', currentUserId);
-      
+
       if (error) {
         if (error.code === '23505') {
           Alert.alert('Username already taken', 'Please choose a different username.');
         } else {
           Alert.alert('Update failed', error.message);
         }
-      } else {
-        // Optimistic update handled by realtime subscription
       }
-    } catch (e) {
+    } catch {
       Alert.alert('Update failed', 'An unexpected error occurred.');
     }
   };

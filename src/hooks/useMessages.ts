@@ -206,12 +206,18 @@ export function useMessages(chatId: string) {
 
     typingChannel.on('presence', { event: 'sync' }, () => {
       const state = typingChannel.presenceState<TypingPresence>();
-      const typingIds = Object.entries(state)
-        .filter(([uid, presences]) => {
+      const typingIds: string[] = [];
+
+      Object.entries(state).forEach(([key, presences]) => {
+        if (Array.isArray(presences) && presences.length > 0) {
           const latest = presences[presences.length - 1] as TypingPresence;
-          return uid !== currentUserId && latest?.is_typing === true;
-        })
-        .map(([uid]) => uid);
+          const uid = latest?.user_id || key;
+          if (uid !== currentUserId && latest?.is_typing === true) {
+            typingIds.push(uid);
+          }
+        }
+      });
+
       setTypingUserIds(typingIds);
     });
 
@@ -235,7 +241,14 @@ export function useMessages(chatId: string) {
       attachment?: Attachment,
       replyToMessageId?: string
     ): Promise<void> => {
-      if (!session || !currentUserId || !chatId) return;
+      if (!session || !currentUserId || !chatId) {
+        console.error('[sendMessage] Cannot send message: missing session, currentUserId, or chatId', {
+          hasSession: !!session,
+          currentUserId,
+          chatId,
+        });
+        return;
+      }
 
       if (type === 'text') {
         if (!text || !text.trim()) return;
@@ -244,23 +257,9 @@ export function useMessages(chatId: string) {
 
       const clientId = `local_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
-      // Optimistic insert
-      const optimistic: Message = {
-        id: clientId,
-        chatId,
-        senderId: currentUserId,
-        text,
-        type,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        status: 'sending',
-        attachment,
-        replyToMessageId,
-      };
-      setMessages((prev) => [...prev, optimistic]);
-
+      // No optimistic UI update — do not show message until insert confirms success or fails
       try {
         const payload: Record<string, unknown> = {
-          id: clientId,
           chat_id: chatId,
           sender_id: currentUserId,
           type,
@@ -269,16 +268,66 @@ export function useMessages(chatId: string) {
         if (attachment) payload.attachment = attachment;
         if (replyToMessageId) payload.reply_to_message_id = replyToMessageId;
 
-        const { error: insertError } = await supabase
+        console.log('[sendMessage] Inserting message to Supabase messages table:', payload);
+
+        const { data, error: insertError } = await supabase
           .from('messages')
-          .insert(payload);
+          .insert(payload)
+          .select('*')
+          .single();
 
         if (insertError) {
-          // Roll back optimistic message
-          setMessages((prev) => prev.filter((m) => m.id !== clientId));
+          console.error('[Supabase Insert Error] Message insert failed:', insertError);
+
+          // Insert failed — show message with visible error indicator
+          const failedMsg: Message = {
+            id: clientId,
+            chatId,
+            senderId: currentUserId,
+            text,
+            type,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            status: 'error',
+            attachment,
+            replyToMessageId,
+          };
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === clientId)) return prev;
+            return [...prev, failedMsg];
+          });
+          return;
         }
-      } catch {
-        setMessages((prev) => prev.filter((m) => m.id !== clientId));
+
+        console.log('[Supabase Insert Success] Message inserted successfully:', data);
+
+        if (data) {
+          const insertedMsg = mapMessage(data as MessageRow);
+          setMessages((prev) => {
+            const exists = prev.some((m) => m.id === insertedMsg.id);
+            if (exists) {
+              return prev.map((m) => (m.id === insertedMsg.id ? insertedMsg : m));
+            }
+            return [...prev, insertedMsg];
+          });
+        }
+      } catch (err) {
+        console.error('[sendMessage Exception] Unexpected error during message insert:', err);
+
+        const failedMsg: Message = {
+          id: clientId,
+          chatId,
+          senderId: currentUserId,
+          text,
+          type,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          status: 'error',
+          attachment,
+          replyToMessageId,
+        };
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === clientId)) return prev;
+          return [...prev, failedMsg];
+        });
       }
     },
     [session, currentUserId, chatId]
@@ -335,17 +384,30 @@ export function useMessages(chatId: string) {
 
   // ── Broadcast typing ──────────────────────────────────────────────────────
 
-  const sendTyping = useCallback(() => {
-    if (!typingChannelRef.current || !currentUserId) return;
+  const lastTypingStatusRef = useRef<boolean>(false);
 
-    typingChannelRef.current.track({ user_id: currentUserId, is_typing: true });
+  const sendTyping = useCallback(
+    (isTyping: boolean = true) => {
+      if (!typingChannelRef.current || !currentUserId) return;
 
-    // Auto-clear after 2s of silence
-    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-    typingTimerRef.current = setTimeout(() => {
-      typingChannelRef.current?.track({ user_id: currentUserId, is_typing: false });
-    }, 2000);
-  }, [currentUserId]);
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+
+      if (lastTypingStatusRef.current !== isTyping) {
+        typingChannelRef.current.track({ user_id: currentUserId, is_typing: isTyping });
+        lastTypingStatusRef.current = isTyping;
+      }
+
+      if (isTyping) {
+        typingTimerRef.current = setTimeout(() => {
+          if (lastTypingStatusRef.current !== false) {
+            typingChannelRef.current?.track({ user_id: currentUserId, is_typing: false });
+            lastTypingStatusRef.current = false;
+          }
+        }, 2500);
+      }
+    },
+    [currentUserId]
+  );
 
   return {
     messages,

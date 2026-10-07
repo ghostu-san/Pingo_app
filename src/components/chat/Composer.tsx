@@ -17,7 +17,7 @@ interface ComposerProps {
   onOpenAttachmentSheet: () => void;
   onSendVoiceNote: () => void;
   onToggleStickers: () => void;
-  onChangeText?: () => void;
+  onChangeText?: (isTyping: boolean) => void;
 }
 
 export const Composer: React.FC<ComposerProps> = ({
@@ -84,6 +84,7 @@ export const Composer: React.FC<ComposerProps> = ({
     if (hasText) {
       onSendMessage(text.trim());
       setText('');
+      onChangeText?.(false);
     } else if (isRecording) {
       setIsRecording(false);
       onSendVoiceNote();
@@ -133,7 +134,7 @@ export const Composer: React.FC<ComposerProps> = ({
             value={text}
             onChangeText={(val) => {
               setText(val);
-              onChangeText?.();
+              onChangeText?.(val.trim().length > 0);
             }}
             multiline
           />

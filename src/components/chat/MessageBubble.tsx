@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Image, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Image, Pressable, ActivityIndicator } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -9,6 +9,7 @@ import Animated, {
 import { Message } from '@/types';
 import { themeColors, radius, spacing, motion } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
+import { useSignedUrl } from '@/hooks/useSignedUrl';
 
 interface MessageBubbleProps {
   message: Message;
@@ -17,6 +18,41 @@ interface MessageBubbleProps {
   onReactionPress: (emoji: string) => void;
   onSwipeReply?: (message: Message) => void;
 }
+
+// Resolves a private storage path → signed URL, then renders the image.
+// Uses `path` (raw storage key) for reliable re-signing.
+// Falls back to rendering `url` directly if no path stored (legacy/mock data).
+const SignedChatImage: React.FC<{
+  path?: string;
+  url?: string;
+  caption?: string;
+  isOutgoing: boolean;
+}> = ({ path, url, caption, isOutgoing }) => {
+  // Use path for signing if available; otherwise treat url as a direct URI
+  const { url: signedUrl, loading } = useSignedUrl(path);
+  const displayUri = path ? signedUrl : url;
+
+  return (
+    <View style={styles.mediaContainer}>
+      {loading && path ? (
+        <View style={[styles.mediaImage, { justifyContent: 'center', alignItems: 'center', backgroundColor: themeColors.surfaceSoft }]}>
+          <ActivityIndicator color={themeColors.accent.sunYellow} />
+        </View>
+      ) : displayUri ? (
+        <Image source={{ uri: displayUri }} style={styles.mediaImage} />
+      ) : (
+        <View style={[styles.mediaImage, { justifyContent: 'center', alignItems: 'center', backgroundColor: themeColors.surfaceSoft }]}>
+          <Ionicons name="image-outline" size={32} color={themeColors.textMuted} />
+        </View>
+      )}
+      {caption && (
+        <Text style={[styles.messageText, isOutgoing ? styles.outgoingText : styles.incomingText, styles.captionText]}>
+          {caption}
+        </Text>
+      )}
+    </View>
+  );
+};
 
 export const MessageBubble: React.FC<MessageBubbleProps> = ({
   message,
@@ -63,23 +99,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
     if (message.type === 'image' && message.attachment) {
       return (
-        <View style={styles.mediaContainer}>
-          <Image
-            source={{ uri: message.attachment.url }}
-            style={styles.mediaImage}
-          />
-          {message.text && (
-            <Text
-              style={[
-                styles.messageText,
-                isOutgoing ? styles.outgoingText : styles.incomingText,
-                styles.captionText,
-              ]}
-            >
-              {message.text}
-            </Text>
-          )}
-        </View>
+        <SignedChatImage
+          path={message.attachment.path}
+          url={message.attachment.url}
+          caption={message.text}
+          isOutgoing={isOutgoing}
+        />
       );
     }
 
@@ -200,7 +225,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           isSticker
             ? styles.stickerContainer
             : isOutgoing
-            ? styles.outgoingBubble
+            ? [styles.outgoingBubble, message.status === 'error' && styles.errorBubble]
             : styles.incomingBubble,
         ]}
       >
@@ -210,29 +235,36 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           <Text
             style={[
               styles.timestamp,
-              isOutgoing ? styles.outgoingMuted : styles.incomingMuted,
+              isOutgoing ? (message.status === 'error' ? styles.errorTimestamp : styles.outgoingMuted) : styles.incomingMuted,
             ]}
           >
             {message.timestamp}
           </Text>
 
           {isOutgoing && (
-            <Ionicons
-              name={
-                message.status === 'read'
-                  ? 'checkmark-done'
-                  : message.status === 'delivered'
-                  ? 'checkmark-done-outline'
-                  : 'checkmark'
-              }
-              size={14}
-              color={
-                message.status === 'read'
-                  ? '#111111'
-                  : 'rgba(0, 0, 0, 0.5)'
-              }
-              style={styles.statusIcon}
-            />
+            message.status === 'error' ? (
+              <View style={styles.errorIndicator}>
+                <Ionicons name="alert-circle" size={16} color="#FF4D4D" />
+                <Text style={styles.errorText}>Failed to send</Text>
+              </View>
+            ) : (
+              <Ionicons
+                name={
+                  message.status === 'read'
+                    ? 'checkmark-done'
+                    : message.status === 'delivered'
+                    ? 'checkmark-done-outline'
+                    : 'checkmark'
+                }
+                size={14}
+                color={
+                  message.status === 'read'
+                    ? '#111111'
+                    : 'rgba(0, 0, 0, 0.5)'
+                }
+                style={styles.statusIcon}
+              />
+            )
           )}
         </View>
 
@@ -415,5 +447,24 @@ const styles = StyleSheet.create({
     color: themeColors.textPrimary,
     fontSize: 11,
     fontWeight: '700',
+  },
+  errorBubble: {
+    backgroundColor: '#2D1515',
+    borderWidth: 1.5,
+    borderColor: '#FF4D4D',
+  },
+  errorIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginLeft: 4,
+  },
+  errorText: {
+    color: '#FF4D4D',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  errorTimestamp: {
+    color: '#FFAAAA',
   },
 });

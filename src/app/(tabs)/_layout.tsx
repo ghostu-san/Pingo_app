@@ -14,7 +14,7 @@ import { CustomTabBar } from '@/components/navigation/CustomTabBar';
 import { themeColors } from '@/theme/tokens';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const TAB_NAMES = ['index', 'calls', 'people', 'settings'];
+const TAB_NAMES = ['index', 'calls', 'settings'];
 
 function TabBarProxy({ props, onProps }: { props: any; onProps: (p: any) => void }) {
   React.useEffect(() => {
@@ -30,8 +30,7 @@ export default function TabsLayout() {
 
   const getActiveIndex = () => {
     if (pathname.includes('calls')) return 1;
-    if (pathname.includes('people')) return 2;
-    if (pathname.includes('settings')) return 3;
+    if (pathname.includes('settings')) return 2;
     return 0;
   };
 
@@ -56,7 +55,7 @@ export default function TabsLayout() {
     .onUpdate((event) => {
       'worklet';
       const currentIdx = activeIndexShared.value;
-      if ((currentIdx === 0 && event.translationX > 0) || (currentIdx === 3 && event.translationX < 0)) {
+      if ((currentIdx === 0 && event.translationX > 0) || (currentIdx === 2 && event.translationX < 0)) {
         translateX.value = event.translationX * 0.25;
       } else {
         translateX.value = event.translationX;
@@ -68,7 +67,7 @@ export default function TabsLayout() {
       const threshold = SCREEN_WIDTH * 0.22;
       const velocity = event.velocityX;
 
-      if ((event.translationX < -threshold || velocity < -400) && currentIdx < 3) {
+      if ((event.translationX < -threshold || velocity < -400) && currentIdx < 2) {
         // Navigate immediately — new tab renders at once
         runOnJS(navigateToTab)(currentIdx + 1);
         // Snap back instantly so the new screen appears in place
@@ -104,8 +103,9 @@ export default function TabsLayout() {
           >
             <Tabs.Screen name="index" options={{ title: 'Chats' }} />
             <Tabs.Screen name="calls" options={{ title: 'Calls' }} />
-            <Tabs.Screen name="people" options={{ title: 'People' }} />
             <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+            {/* Explicitly hide any stale discovered routes */}
+            <Tabs.Screen name="people" options={{ href: null }} />
           </Tabs>
         </Animated.View>
       </GestureDetector>

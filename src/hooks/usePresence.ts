@@ -13,7 +13,6 @@ export function usePresence() {
     const setOnline = async () => {
       await supabase.from('profiles').update({
         is_online: true,
-        status: 'online',
         last_seen: new Date().toISOString(),
       }).eq('id', userId);
     };
@@ -21,7 +20,6 @@ export function usePresence() {
     const setOffline = async () => {
       await supabase.from('profiles').update({
         is_online: false,
-        status: 'offline',
         last_seen: new Date().toISOString(),
       }).eq('id', userId);
     };

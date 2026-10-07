@@ -6,13 +6,16 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  Alert
+  Alert,
+  Pressable
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import { useChatStore } from '@/store/chat-store';
 import { useMessages } from '@/hooks/useMessages';
-import { uploadChatMedia } from '@/lib/uploadChatMedia';
+import { uploadChatMedia, getSignedMediaUrl } from '@/lib/uploadChatMedia';
 import { MessageBubble } from '@/components/chat/MessageBubble';
 import { TypingIndicator } from '@/components/chat/TypingIndicator';
 import { Composer } from '@/components/chat/Composer';
@@ -23,6 +26,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/types';
 import { themeColors, spacing } from '@/theme/tokens';
+import { getChatDisplayName, getChatAvatar, getOtherParticipant } from '@/lib/chatUtils';
 
 export default function ConversationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -51,7 +55,8 @@ export default function ConversationScreen() {
   const [showAttachmentSheet, setShowAttachmentSheet] = useState(false);
   const [showStickerPicker, setShowStickerPicker] = useState(false);
 
-  const participant = chat?.participants.find((p) => p.id !== currentUser?.id) || {
+  const otherParticipant = chat ? getOtherParticipant(chat, currentUser?.id) : undefined;
+  const participant = otherParticipant || {
     id: undefined as string | undefined,
     name: 'Conversation',
     avatar: undefined,
@@ -59,45 +64,108 @@ export default function ConversationScreen() {
     accentColor: themeColors.accent.sunYellow,
   };
 
-  const displayName = chat?.name || participant.name;
+  const displayName = chat ? getChatDisplayName(chat, currentUser?.id) : 'Conversation';
+  const avatarUri = chat ? getChatAvatar(chat, currentUser?.id) : undefined;
+
+  const isSomeoneTyping = chat?.type === 'direct'
+    ? (participant.id ? typingUserIds.includes(participant.id) : typingUserIds.length > 0)
+    : typingUserIds.length > 0;
+
+  useEffect(() => {
+    if (isSomeoneTyping) {
+      setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
+    }
+  }, [isSomeoneTyping]);
 
   const handleSendText = (text: string) => {
     if (!chatId) return;
     sendMessage(text, 'text');
-    sendTyping(); // just for tracking if typing occurs
+    sendTyping(false);
     setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
   };
 
-  const handleUploadAttachment = async (localUri: string, mimeType: string, type: Message['type'], extra?: any) => {
+  const handleUploadAttachment = async (
+    localUri: string,
+    mimeType: string,
+    type: Message['type'],
+    meta?: { name?: string; size?: string }
+  ) => {
     if (!chatId || !currentUser) return;
     try {
-      const url = await uploadChatMedia(chatId, currentUser.id, localUri, mimeType);
-      await sendMessage(undefined, type, { type, url, ...extra });
+      // 1. Upload to storage → get path
+      const path = await uploadChatMedia(
+        chatId,
+        currentUser.id,
+        localUri,
+        mimeType,
+        meta?.name
+      );
+      // 2. Get a 1-hour signed URL so the sender can see it immediately
+      const signedUrl = await getSignedMediaUrl(path);
+      // 3. Insert message — store both signed URL and raw path
+      await sendMessage(undefined, type, {
+        url: signedUrl,
+        path,                       // stored for future re-signing
+        name: meta?.name,
+        size: meta?.size,
+        mimeType,
+      });
       setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
     } catch (e: any) {
       Alert.alert('Upload Failed', e.message);
     }
   };
 
-  // Mocked for attachment selection
-  const handleSelectAttachment = (type: string) => {
+  const handleSelectAttachment = async (type: string) => {
     if (!chatId) return;
-    if (type === 'gallery' || type === 'camera') {
-      // In a real app we'd use expo-image-picker here
-      sendMessage('Shared photo', 'image', {
-        type: 'image',
-        url: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?q=80&w=800&auto=format&fit=crop',
-      });
-    } else if (type === 'file') {
-      sendMessage('Shared file', 'file', {
-        type: 'file',
-        url: 'https://example.com/doc.pdf',
-        name: 'Document.pdf',
-        size: '1.2 MB',
-      });
-    } else {
-      sendMessage(`Shared ${type} attachment`, 'text');
+    
+    try {
+      if (type === 'gallery') {
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          allowsEditing: true,
+          quality: 0.8,
+        });
+        if (!result.canceled && result.assets[0]) {
+          const asset = result.assets[0];
+          await handleUploadAttachment(asset.uri, asset.mimeType || 'image/jpeg', 'image');
+        }
+      } else if (type === 'camera') {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (permission.status !== 'granted') {
+          Alert.alert('Permission Denied', 'Camera permission is required to take photos.');
+          return;
+        }
+        const result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          allowsEditing: true,
+          quality: 0.8,
+        });
+        if (!result.canceled && result.assets[0]) {
+          const asset = result.assets[0];
+          await handleUploadAttachment(asset.uri, asset.mimeType || 'image/jpeg', 'image');
+        }
+      } else if (type === 'file' || type === 'audio') {
+        const result = await DocumentPicker.getDocumentAsync({
+          type: type === 'audio' ? 'audio/*' : '*/*',
+          copyToCacheDirectory: true,
+        });
+        if (!result.canceled && result.assets[0]) {
+          const asset = result.assets[0];
+          const mimeType = asset.mimeType || 'application/octet-stream';
+          const msgType = type === 'audio' ? 'voice' : 'file';
+          await handleUploadAttachment(asset.uri, mimeType, msgType, {
+            name: asset.name,
+            size: asset.size ? `${(asset.size / 1024 / 1024).toFixed(2)} MB` : undefined,
+          });
+        }
+      } else {
+        sendMessage(`Shared ${type} attachment`, 'text');
+      }
+    } catch (e: any) {
+      Alert.alert('Error', e.message);
     }
+    
     setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
   };
 
@@ -141,9 +209,16 @@ export default function ConversationScreen() {
           onPress={() => router.back()}
         />
 
-        <View style={styles.headerTitleContainer}>
+        <Pressable
+          style={styles.headerTitleContainer}
+          onPress={() => {
+            if (chat?.type === 'direct' && participant.id) {
+              router.push(`/profile/${participant.id}` as const);
+            }
+          }}
+        >
           <Avatar
-            uri={chat?.avatar || participant.avatar}
+            uri={avatarUri}
             name={displayName}
             size={38}
             isOnline={chat?.type === 'direct' ? participant.isOnline : false}
@@ -161,11 +236,23 @@ export default function ConversationScreen() {
                 : `${chat?.participants.length || 0} members`}
             </Text>
           </View>
-        </View>
+        </Pressable>
 
         <View style={styles.headerActions}>
-          <IconButton icon="call-outline" size={20} backgroundColor="transparent" color={themeColors.accent.sunYellow} />
-          <IconButton icon="videocam-outline" size={20} backgroundColor="transparent" color={themeColors.accent.sunYellow} />
+          <IconButton 
+            icon="call-outline" 
+            size={20} 
+            backgroundColor="transparent" 
+            color={themeColors.accent.sunYellow} 
+            onPress={() => Alert.alert("Notice", "the call function is under development this is a demo\nregards ghostu {developer}")}
+          />
+          <IconButton 
+            icon="videocam-outline" 
+            size={20} 
+            backgroundColor="transparent" 
+            color={themeColors.accent.sunYellow} 
+            onPress={() => Alert.alert("Notice", "the call function is under development this is a demo\nregards ghostu {developer}")}
+          />
         </View>
       </View>
 
@@ -185,7 +272,7 @@ export default function ConversationScreen() {
               onReactionPress={(emoji) => toggleReaction(msg.id, emoji)}
             />
           ))}
-          {chat?.type === 'direct' && participant.id && typingUserIds.includes(participant.id) && (
+          {isSomeoneTyping && (
             <TypingIndicator name={participant.name.split(' ')[0]} />
           )}
         </ScrollView>
